@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>Login - To-Do App</title>
+
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap"
+        rel="stylesheet"
+    >
+
+    <style>
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+
+            background: #f3f3ff;
+
+            display: flex;
+
+            justify-content: center;
+            align-items: center;
+
+            min-height: 100vh;
+
+            margin: 0;
+
+            padding: 20px;
+        }
+
+        .auth-card {
+            background: #fff;
+
+            padding: 30px 40px;
+
+            border-radius: 20px;
+
+            box-shadow:
+                0 8px 25px rgba(0, 0, 0, 0.1);
+
+            width: 100%;
+
+            max-width: 400px;
+
+            text-align: center;
+        }
+
+        h1 {
+            color: #4b00ff;
+
+            margin-top: 0;
+
+            margin-bottom: 20px;
+
+            font-weight: 700;
+        }
+
+        input {
+            width: 100%;
+
+            padding: 12px 15px;
+
+            margin: 8px 0;
+
+            border-radius: 12px;
+
+            border: 1px solid #ccc;
+
+            font-size: 1rem;
+
+            outline: none;
+
+            font-family: inherit;
+        }
+
+        input:focus {
+            border-color: #A020F0;
+
+            box-shadow:
+                0 0 0 2px rgba(160, 32, 240, 0.08);
+        }
+
+        button {
+            width: 100%;
+
+            padding: 12px;
+
+            margin-top: 10px;
+
+            border-radius: 50px;
+
+            border: none;
+
+            background: #A020F0;
+
+            color: white;
+
+            font-family: inherit;
+
+            font-size: 1rem;
+
+            font-weight: 600;
+
+            cursor: pointer;
+
+            transition:
+                transform 0.2s ease,
+                background 0.2s ease,
+                opacity 0.2s ease;
+        }
+
+        button:hover {
+            background: #8a1ad8;
+
+            transform: scale(1.02);
+        }
+
+        button:disabled {
+            opacity: 0.6;
+
+            cursor: not-allowed;
+
+            transform: none;
+        }
+
+        .error {
+            color: #d32f2f;
+
+            font-weight: 600;
+
+            margin-bottom: 12px;
+
+            line-height: 1.4;
+        }
+
+        .divider {
+            display: flex;
+
+            align-items: center;
+
+            gap: 10px;
+
+            margin: 25px 0;
+
+            color: #999;
+
+            font-size: 0.85rem;
+        }
+
+        .divider::before,
+        .divider::after {
+            content: "";
+
+            flex: 1;
+
+            height: 1px;
+
+            background: #ddd;
+        }
+
+        .touch-section {
+            margin-top: 5px;
+        }
+
+        .touch-title {
+            font-size: 0.9rem;
+
+            color: #666;
+
+            margin-bottom: 8px;
+        }
+
+        .touch-message {
+            min-height: 22px;
+
+            margin-top: 12px;
+
+            font-size: 0.9rem;
+
+            color: #555;
+
+            line-height: 1.4;
+        }
+
+        .touch-message.success {
+            color: #16803c;
+        }
+
+        .touch-message.error {
+            color: #d32f2f;
+        }
+
+        a {
+            color: #A020F0;
+
+            text-decoration: none;
+
+            font-weight: 600;
+        }
+
+        a:hover {
+            text-decoration: underline;
+        }
+
+        p {
+            font-size: 0.9rem;
+
+            margin-top: 18px;
+        }
+
+    </style>
+
+</head>
+
+
+<body>
+
+
+<div class="auth-card">
+
+    <!-- =====================================================
+         TITLE
+    ====================================================== -->
+
+    <h1>
+        Login
+    </h1>
+
+
+    <!-- =====================================================
+         SERVER ERROR
+    ====================================================== -->
+
+    {% if error %}
+
+        <div class="error">
+            {{ error }}
+        </div>
+
+    {% endif %}
+
+
+    <!-- =====================================================
+         NORMAL USERNAME/PASSWORD LOGIN
+    ====================================================== -->
+
+    <form
+        method="post"
+        action="/login"
+    >
+
+        <input
+            type="text"
+            name="username"
+            placeholder="Username"
+            value="{{ username or '' }}"
+            autocomplete="username"
+            required
+        >
+
+
+        <input
+            type="password"
+            name="password"
+            placeholder="Password"
+            autocomplete="current-password"
+            required
+        >
+
+
+        <button
+            type="submit"
+        >
+            Login
+        </button>
+
+    </form>
+
+
+    <!-- =====================================================
+         DIVIDER
+    ====================================================== -->
+
+    <div class="divider">
+        OR
+    </div>
+
+
+    <!-- =====================================================
+         TOUCH ID LOGIN
+    ====================================================== -->
+
+    <div class="touch-section">
+
+        <div class="touch-title">
+            Login securely with Touch ID
+        </div>
+
+
+        <input
+            type="text"
+            id="fp-username"
+            placeholder="Username for Touch ID"
+            autocomplete="username"
+        >
+
+
+        <button
+            type="button"
+            id="touchLoginButton"
+            onclick="loginWithFingerprint()"
+        >
+            🔐 Login with Touch ID
+        </button>
+
+
+        <div
+            id="touch-message"
+            class="touch-message"
+        ></div>
+
+    </div>
+
+
+    <!-- =====================================================
+         REGISTER
+    ====================================================== -->
+
+    <p>
+        Don't have an account?
+
+        <a href="/register">
+            Register here
+        </a>
+    </p>
+
+
+</div>
+
+
+<script>
+
+/* ============================================================
+   TOUCH ID LOGIN
+============================================================ */
+
+async function loginWithFingerprint() {
+
+    const usernameInput =
+        document.getElementById(
+            "fp-username"
+        );
+
+    const button =
+        document.getElementById(
+            "touchLoginButton"
+        );
+
+    const message =
+        document.getElementById(
+            "touch-message"
+        );
+
+
+    const username =
+        usernameInput.value.trim();
+
+
+    /* --------------------------------------------------------
+       Validate username
+    -------------------------------------------------------- */
+
+    if (!username) {
+
+        message.className =
+            "touch-message error";
+
+        message.innerText =
+            "Please enter your username.";
+
+        usernameInput.focus();
+
+        return;
+    }
+
+
+    /* --------------------------------------------------------
+       Check browser support
+    -------------------------------------------------------- */
+
+    if (
+        !window.PublicKeyCredential ||
+        !navigator.credentials
+    ) {
+
+        message.className =
+            "touch-message error";
+
+        message.innerText =
+            "Touch ID/WebAuthn is not supported by this browser.";
+
+        return;
+    }
+
+
+    try {
+
+        button.disabled = true;
+
+        message.className =
+            "touch-message";
+
+        message.innerText =
+            "Preparing Touch ID...";
+
+
+        /* ====================================================
+           STEP 1
+           Get authentication options from FastAPI
+        ==================================================== */
+
+        const optionsResponse =
+            await fetch(
+                `/webauthn/login-options?username=${encodeURIComponent(username)}`,
+                {
+                    method: "GET",
+
+                    headers: {
+                        "Accept":
+                            "application/json"
+                    }
+                }
+            );
+
+
+        /*
+         * Read response based on content type.
+         * This prevents "Unexpected token '<'" if
+         * the server accidentally returns HTML.
+         */
+
+        const optionsContentType =
+            optionsResponse.headers.get(
+                "content-type"
+            );
+
+
+        let optionsData;
+
+
+        if (
+            optionsContentType &&
+            optionsContentType.includes(
+                "application/json"
+            )
+        ) {
+
+            optionsData =
+                await optionsResponse.json();
+
+        } else {
+
+            const text =
+                await optionsResponse.text();
+
+            console.error(
+                "Unexpected login-options response:",
+                text
+            );
+
+            throw new Error(
+                "Server returned an unexpected response."
+            );
+        }
+
+
+        /* ----------------------------------------------------
+           Check backend error
+        ---------------------------------------------------- */
+
+        if (!optionsResponse.ok) {
+
+            throw new Error(
+                optionsData.detail ||
+                "Unable to start Touch ID login."
+            );
+        }
+
+
+        /* ====================================================
+           STEP 2
+           Convert WebAuthn challenge
+        ==================================================== */
+
+        optionsData.challenge =
+            base64urlToBuffer(
+                optionsData.challenge
+            );
+
+
+        /* ====================================================
+           STEP 3
+           Convert allowed credential IDs
+        ==================================================== */
+
+        if (
+            optionsData.allowCredentials &&
+            Array.isArray(
+                optionsData.allowCredentials
+            )
+        ) {
+
+            optionsData.allowCredentials
+                .forEach(
+                    credential => {
+
+                        credential.id =
+                            base64urlToBuffer(
+                                credential.id
+                            );
+
+                    }
+                );
+        }
+
+
+        /* ====================================================
+           STEP 4
+           Ask macOS for Touch ID
+        ==================================================== */
+
+        message.className =
+            "touch-message";
+
+        message.innerText =
+            "Use Touch ID when prompted...";
+
+
+        const assertion =
+            await navigator.credentials.get({
+                publicKey: optionsData
+            });
+
+
+        if (!assertion) {
+
+            throw new Error(
+                "Touch ID authentication was cancelled."
+            );
+        }
+
+
+        /* ====================================================
+           STEP 5
+           Convert assertion to JSON
+        ==================================================== */
+
+        const assertionJSON = {
+
+            username: username,
+
+            id:
+                assertion.id,
+
+            rawId:
+                bufferToBase64url(
+                    assertion.rawId
+                ),
+
+            type:
+                assertion.type,
+
+            response: {
+
+                authenticatorData:
+                    bufferToBase64url(
+                        assertion.response
+                            .authenticatorData
+                    ),
+
+                clientDataJSON:
+                    bufferToBase64url(
+                        assertion.response
+                            .clientDataJSON
+                    ),
+
+                signature:
+                    bufferToBase64url(
+                        assertion.response
+                            .signature
+                    )
+            }
+        };
+
+
+        /* ====================================================
+           STEP 6
+           Send assertion to FastAPI
+        ==================================================== */
+
+        message.className =
+            "touch-message";
+
+        message.innerText =
+            "Verifying Touch ID...";
+
+
+        const verifyResponse =
+            await fetch(
+                "/webauthn/login-verify",
+                {
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type":
+                            "application/json",
+
+                        "Accept":
+                            "application/json"
+                    },
+
+                    body:
+                        JSON.stringify(
+                            assertionJSON
+                        )
+                }
+            );
+
+
+        /* ====================================================
+           STEP 7
+           Handle backend response safely
+        ==================================================== */
+
+        const verifyContentType =
+            verifyResponse.headers.get(
+                "content-type"
+            );
+
+
+        let verifyData;
+
+
+        if (
+            verifyContentType &&
+            verifyContentType.includes(
+                "application/json"
+            )
+        ) {
+
+            verifyData =
+                await verifyResponse.json();
+
+        } else {
+
+            /*
+             * This is the important part that prevents:
+             *
+             * Unexpected token '<'
+             *
+             * from crashing the page.
+             */
+
+            const text =
+                await verifyResponse.text();
+
+            console.error(
+                "Unexpected login-verify response:",
+                text
+            );
+
+            throw new Error(
+                "Server returned an unexpected response."
+            );
+        }
+
+
+        /* ----------------------------------------------------
+           Check authentication result
+        ---------------------------------------------------- */
+
+        if (!verifyResponse.ok) {
+
+            throw new Error(
+                verifyData.detail ||
+                "Touch ID authentication failed."
+            );
+        }
+
+
+        /* ====================================================
+           STEP 8
+           Login successful
+        ==================================================== */
+
+        if (
+            verifyData.status === "ok"
+        ) {
+
+            message.className =
+                "touch-message success";
+
+            message.innerText =
+                "✅ Touch ID login successful!";
+
+
+            /*
+             * The backend has already created the
+             * user_id cookie.
+             *
+             * Now go to the dashboard.
+             */
+
+            setTimeout(
+                () => {
+                    window.location.href = "/";
+                },
+                500
+            );
+
+            return;
+        }
+
+
+        /* ----------------------------------------------------
+           Unexpected successful response
+        ---------------------------------------------------- */
+
+        throw new Error(
+            "Unexpected authentication response."
+        );
+
+
+    } catch (error) {
+
+        console.error(
+            "Touch ID login error:",
+            error
+        );
+
+
+        message.className =
+            "touch-message error";
+
+
+        /*
+         * Handle common WebAuthn errors
+         */
+
+        if (
+            error.name ===
+            "NotAllowedError"
+        ) {
+
+            message.innerText =
+                "❌ Touch ID was cancelled or not completed.";
+
+        } else if (
+            error.name ===
+            "InvalidStateError"
+        ) {
+
+            message.innerText =
+                "❌ This Touch ID credential is already registered.";
+
+        } else if (
+            error.name ===
+            "SecurityError"
+        ) {
+
+            message.innerText =
+                "❌ Security error. Make sure you are using http://localhost:8000.";
+
+        } else {
+
+            message.innerText =
+                "❌ " + error.message;
+        }
+
+
+        button.disabled = false;
+    }
+}
+
+
+/* ============================================================
+   BASE64URL → ARRAY BUFFER
+============================================================ */
+
+function base64urlToBuffer(
+    base64url
+) {
+
+    let padded =
+        base64url
+            .replace(
+                /-/g,
+                "+"
+            )
+            .replace(
+                /_/g,
+                "/"
+            );
+
+
+    /*
+     * Add missing "=" padding
+     */
+
+    while (
+        padded.length % 4 !== 0
+    ) {
+
+        padded += "=";
+    }
+
+
+    const binary =
+        atob(padded);
+
+
+    const bytes =
+        Uint8Array.from(
+            binary,
+            character =>
+                character.charCodeAt(0)
+        );
+
+
+    return bytes.buffer;
+}
+
+
+/* ============================================================
+   ARRAY BUFFER → BASE64URL
+============================================================ */
+
+function bufferToBase64url(
+    buffer
+) {
+
+    const bytes =
+        new Uint8Array(buffer);
+
+
+    let binary = "";
+
+
+    bytes.forEach(
+        byte => {
+
+            binary +=
+                String.fromCharCode(
+                    byte
+                );
+
+        }
+    );
+
+
+    return btoa(binary)
+        .replace(
+            /\+/g,
+            "-"
+        )
+        .replace(
+            /\//g,
+            "_"
+        )
+        .replace(
+            /=/g,
+            ""
+        );
+}
+
+</script>
+
+
+</body>
+
+</html>

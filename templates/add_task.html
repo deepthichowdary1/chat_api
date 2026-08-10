@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>Add Task</title>
+
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap"
+        rel="stylesheet"
+    >
+
+    <style>
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #f3f3ff;
+
+            display: flex;
+            justify-content: center;
+            align-items: center;
+
+            min-height: 100vh;
+
+            margin: 0;
+            padding: 20px;
+        }
+
+        .add-task-form {
+            background: #fff;
+
+            padding: 30px;
+
+            border-radius: 20px;
+
+            box-shadow:
+                0 8px 25px rgba(0, 0, 0, 0.1);
+
+            width: 100%;
+            max-width: 450px;
+        }
+
+        h2 {
+            text-align: center;
+
+            color: #A020F0;
+
+            margin-top: 0;
+            margin-bottom: 25px;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+
+            margin-bottom: 6px;
+
+            font-size: 0.9rem;
+
+            font-weight: 600;
+
+            color: #444;
+        }
+
+        input,
+        textarea,
+        select {
+            width: 100%;
+
+            padding: 12px 15px;
+
+            border-radius: 12px;
+
+            border: 1px solid #ddd;
+
+            outline: none;
+
+            font-size: 1rem;
+
+            font-family: inherit;
+        }
+
+        input:focus,
+        textarea:focus,
+        select:focus {
+            border-color: #A020F0;
+        }
+
+        textarea {
+            resize: vertical;
+            min-height: 100px;
+        }
+
+        .buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        button,
+        .cancel-btn {
+            flex: 1;
+
+            padding: 12px;
+
+            border-radius: 50px;
+
+            border: none;
+
+            font-weight: 600;
+
+            cursor: pointer;
+
+            text-align: center;
+
+            text-decoration: none;
+        }
+
+        button {
+            background: #A020F0;
+            color: white;
+        }
+
+        button:hover {
+            background: #8a1ad8;
+        }
+
+        .cancel-btn {
+            background: #eee;
+            color: #444;
+        }
+
+        .cancel-btn:hover {
+            background: #ddd;
+        }
+
+        .touch-id {
+            margin-top: 25px;
+
+            padding-top: 20px;
+
+            border-top: 1px solid #eee;
+
+            text-align: center;
+        }
+
+        .touch-id button {
+            width: 100%;
+        }
+
+        .message {
+            margin-top: 10px;
+
+            font-size: 0.9rem;
+
+            color: #555;
+        }
+
+    </style>
+
+</head>
+
+
+<body>
+
+
+<div class="add-task-form">
+
+    <h2>Add New Task</h2>
+
+
+    <form
+        method="post"
+        action="/tasks"
+    >
+
+        <div class="form-group">
+
+            <label for="title">
+                Task Name
+            </label>
+
+            <input
+                type="text"
+                id="title"
+                name="title"
+                placeholder="Enter task name"
+                required
+            >
+
+        </div>
+
+
+        <div class="form-group">
+
+            <label for="description">
+                Description
+            </label>
+
+            <textarea
+                id="description"
+                name="description"
+                placeholder="Task description (optional)"
+            ></textarea>
+
+        </div>
+
+
+        <div class="form-group">
+
+            <label for="deadline">
+                Deadline
+            </label>
+
+            <input
+                type="datetime-local"
+                id="deadline"
+                name="deadline"
+            >
+
+        </div>
+
+
+        <div class="form-group">
+
+            <label for="category">
+                Category
+            </label>
+
+            <select
+                id="category"
+                name="category"
+            >
+
+                <option value="">
+                    Select Category
+                </option>
+
+                <option value="work">
+                    Work
+                </option>
+
+                <option value="personal">
+                    Personal
+                </option>
+
+            </select>
+
+        </div>
+
+
+        <div class="buttons">
+
+            <a
+                href="/"
+                class="cancel-btn"
+            >
+                Cancel
+            </a>
+
+            <button type="submit">
+                Create Task
+            </button>
+
+        </div>
+
+    </form>
+
+
+    <!-- =====================================================
+         TOUCH ID
+    ====================================================== -->
+
+    <div class="touch-id">
+
+        <button
+            type="button"
+            onclick="enrollFingerprint()"
+        >
+            🔐 Enable Touch ID
+        </button>
+
+        <div
+            id="touch-message"
+            class="message"
+        ></div>
+
+    </div>
+
+
+</div>
+
+
+<script>
+
+async function enrollFingerprint() {
+
+    const message =
+        document.getElementById("touch-message");
+
+    try {
+
+        message.innerText =
+            "Waiting for Touch ID...";
+
+
+        const optionsResp =
+            await fetch(
+                "/webauthn/register-options"
+            );
+
+
+        if (!optionsResp.ok) {
+
+            const error =
+                await optionsResp.json();
+
+            throw new Error(
+                error.detail || "Unable to start registration"
+            );
+        }
+
+
+        const options =
+            await optionsResp.json();
+
+
+        options.challenge =
+            base64urlToBuffer(
+                options.challenge
+            );
+
+
+        options.user.id =
+            base64urlToBuffer(
+                options.user.id
+            );
+
+
+        const credential =
+            await navigator.credentials.create({
+                publicKey: options
+            });
+
+
+        if (!credential) {
+            throw new Error(
+                "Touch ID registration was cancelled."
+            );
+        }
+
+
+        const credentialJSON = {
+
+            id: credential.id,
+
+            rawId:
+                bufferToBase64url(
+                    credential.rawId
+                ),
+
+            type:
+                credential.type,
+
+            response: {
+
+                attestationObject:
+                    bufferToBase64url(
+                        credential.response
+                            .attestationObject
+                    ),
+
+                clientDataJSON:
+                    bufferToBase64url(
+                        credential.response
+                            .clientDataJSON
+                    )
+            }
+        };
+
+
+        const verifyResp =
+            await fetch(
+                "/webauthn/register-verify",
+                {
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type":
+                            "application/json"
+                    },
+
+                    body:
+                        JSON.stringify(
+                            credentialJSON
+                        )
+                }
+            );
+
+
+        const result =
+            await verifyResp.json();
+
+
+        if (!verifyResp.ok) {
+
+            throw new Error(
+                result.detail ||
+                "Touch ID registration failed"
+            );
+        }
+
+
+        message.innerText =
+            "✅ Touch ID enabled successfully!";
+
+
+    } catch (error) {
+
+        console.error(error);
+
+        message.innerText =
+            "❌ " + error.message;
+    }
+}
+
+
+function base64urlToBuffer(base64url) {
+
+    const padded =
+        base64url
+            .replace(/-/g, "+")
+            .replace(/_/g, "/");
+
+
+    const binary =
+        atob(padded);
+
+
+    return Uint8Array
+        .from(
+            binary,
+            c => c.charCodeAt(0)
+        )
+        .buffer;
+}
+
+
+function bufferToBase64url(buffer) {
+
+    const bytes =
+        new Uint8Array(buffer);
+
+
+    let str = "";
+
+
+    bytes.forEach(
+        b =>
+            str +=
+            String.fromCharCode(b)
+    );
+
+
+    return btoa(str)
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_")
+        .replace(/=/g, "");
+}
+
+</script>
+
+
+</body>
+
+</html>

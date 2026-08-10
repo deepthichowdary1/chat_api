@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Enable Touch ID</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: Arial, sans-serif;
+            background: #f3f3ff;
+        }
+
+        .card {
+            width: 400px;
+            max-width: 90%;
+            background: white;
+            padding: 40px;
+            border-radius: 20px;
+            text-align: center;
+            box-shadow: 0 8px 30px rgba(0,0,0,0.1);
+        }
+
+        .icon {
+            font-size: 55px;
+            margin-bottom: 15px;
+        }
+
+        h1 {
+            color: #4b00ff;
+        }
+
+        p {
+            color: #666;
+            line-height: 1.5;
+        }
+
+        button {
+            width: 100%;
+            padding: 14px;
+            margin-top: 20px;
+            border: none;
+            border-radius: 50px;
+            background: #A020F0;
+            color: white;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #8a1ad8;
+        }
+
+        button:disabled {
+            opacity: 0.6;
+        }
+
+        #message {
+            margin-top: 20px;
+        }
+
+        .skip {
+            display: block;
+            margin-top: 20px;
+            color: #777;
+            text-decoration: none;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="card">
+
+    <div class="icon">🔐</div>
+
+    <h1>Enable Touch ID</h1>
+
+    <p>
+        Welcome, <strong>{{ user.username }}</strong>!
+    </p>
+
+    <p>
+        Enable Touch ID to securely log in without entering
+        your password every time.
+    </p>
+
+    <button
+        id="touchButton"
+        onclick="enableTouchID()"
+    >
+        🔐 Enable Touch ID
+    </button>
+
+    <div id="message"></div>
+
+    <a href="/login" class="skip">
+        Skip for now
+    </a>
+
+</div>
+
+
+<script>
+
+async function enableTouchID() {
+
+    const button =
+        document.getElementById("touchButton");
+
+    const message =
+        document.getElementById("message");
+
+    button.disabled = true;
+
+    message.innerText =
+        "Preparing Touch ID...";
+
+
+    try {
+
+        // Get WebAuthn registration options
+        const response =
+            await fetch(
+                "/webauthn/register-options"
+            );
+
+
+        const data =
+            await response.json();
+
+
+        if (!response.ok) {
+
+            throw new Error(
+                data.detail ||
+                "Unable to start Touch ID registration"
+            );
+        }
+
+
+        // Convert challenge
+        data.challenge =
+            base64urlToBuffer(
+                data.challenge
+            );
+
+
+        // Convert user ID
+        data.user.id =
+            base64urlToBuffer(
+                data.user.id
+            );
+
+
+        message.innerText =
+            "Use Touch ID when prompted...";
+
+
+        // Ask browser/macOS for Touch ID
+        const credential =
+            await navigator.credentials.create({
+                publicKey: data
+            });
+
+
+        if (!credential) {
+
+            throw new Error(
+                "Touch ID registration cancelled"
+            );
+        }
+
+
+        // Convert credential to JSON
+        const credentialJSON = {
+
+            id: credential.id,
+
+            rawId:
+                bufferToBase64url(
+                    credential.rawId
+                ),
+
+            type: credential.type,
+
+            response: {
+
+                attestationObject:
+                    bufferToBase64url(
+                        credential.response
+                            .attestationObject
+                    ),
+
+                clientDataJSON:
+                    bufferToBase64url(
+                        credential.response
+                            .clientDataJSON
+                    )
+            }
+        };
+
+
+        // Send credential to FastAPI
+        const verifyResponse =
+            await fetch(
+                "/webauthn/register-verify",
+                {
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type":
+                            "application/json"
+                    },
+
+                    body:
+                        JSON.stringify(
+                            credentialJSON
+                        )
+                }
+            );
+
+
+        const result =
+            await verifyResponse.json();
+
+
+        if (!verifyResponse.ok) {
+
+            throw new Error(
+                result.detail ||
+                "Touch ID registration failed"
+            );
+        }
+
+
+        message.innerText =
+            "✅ Touch ID enabled successfully!";
+
+
+        button.innerText =
+            "✓ Touch ID Enabled";
+
+
+        // Go to login
+        setTimeout(
+            () => {
+                window.location.href = "/login";
+            },
+            1200
+        );
+
+
+    } catch (error) {
+
+        console.error(error);
+
+        message.innerText =
+            "❌ " + error.message;
+
+        button.disabled = false;
+    }
+}
+
+
+function base64urlToBuffer(value) {
+
+    let padded =
+        value
+            .replace(/-/g, "+")
+            .replace(/_/g, "/");
+
+    while (padded.length % 4) {
+        padded += "=";
+    }
+
+    const binary =
+        atob(padded);
+
+    return Uint8Array
+        .from(
+            binary,
+            c => c.charCodeAt(0)
+        )
+        .buffer;
+}
+
+
+function bufferToBase64url(buffer) {
+
+    const bytes =
+        new Uint8Array(buffer);
+
+    let binary = "";
+
+    bytes.forEach(
+        byte => {
+            binary +=
+                String.fromCharCode(byte);
+        }
+    );
+
+    return btoa(binary)
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_")
+        .replace(/=/g, "");
+}
+
+</script>
+
+</body>
+</html>
