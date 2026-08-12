@@ -22,12 +22,13 @@ from database import (
     Base
 )
 
-from models import User, Task
+from models import User, Task, ChatMessage
 
 from passlib.context import CryptContext
 
 import base64
 import os
+import logging
 import requests
 from dotenv import load_dotenv
 
@@ -42,6 +43,18 @@ from schemas import ChatRequest, ChatResponse
 
 load_dotenv()
 
+# ============================================================
+# LOGGING
+# ============================================================
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(levelname)s - %(name)s - %(message)s"
+)
+
+logger = logging.getLogger("todo_chat_api")
+
+
 OLLAMA_URL = os.getenv(
     "OLLAMA_URL",
     "http://localhost:11434"
@@ -51,6 +64,7 @@ OLLAMA_MODEL = os.getenv(
     "OLLAMA_MODEL",
     "mistral"
 )
+
 
 
 # ============================================================
@@ -95,6 +109,8 @@ Base.metadata.create_all(bind=engine)
 # ============================================================
 
 app = FastAPI()
+
+logger.info("Starting Todo Chat API")
 
 
 # ============================================================
@@ -501,6 +517,13 @@ def add_task(
     db.commit()
     db.refresh(task)
 
+    logger.info(
+        "Task created: task_id=%s user_id=%s title=%r",
+        task.id,
+        user.id,
+        task.title
+    )
+
     # Keep the RAG/vector index synchronized with SQLite.
     try:
         add_task_to_qdrant(task)
@@ -622,6 +645,13 @@ def update_task(
     db.commit()
     db.refresh(task)
 
+    logger.info(
+        "Task updated: task_id=%s user_id=%s title=%r",
+        task.id,
+        user.id,
+        task.title
+    )
+
     # Re-index the updated task.
     try:
         add_task_to_qdrant(task)
@@ -687,6 +717,66 @@ def delete_task(
         status_code=303
     )
 
+
+
+# ============================================================
+# AI TODO CHAT / RAG HELPERS
+# ============================================================
+
+def call_llm(prompt: str) -> str:
+    response = requests.post(
+        f"{OLLAMA_URL}/api/generate",
+        json={
+            "model": OLLAMA_MODEL,
+            "prompt": prompt,
+            "stream": False
+        },
+        timeout=120
+    )
+    response.raise_for_status()
+    data = response.json()
+    return data["response"].strip()
+
+
+def get_chat_history(db, user_id: int, limit: int = 10):
+    messages = (
+        db.query(ChatMessage)
+        .filter(ChatMessage.user_id == user_id)
+        .order_by(ChatMessage.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+    messages.reverse()
+    return messages
+
+
+def build_chat_context(messages):
+    return "\n".join(
+        f"{message.role}: {message.content}"
+        for message in messages
+    )
+
+
+def get_todo_context(db, user_id: int):
+    tasks = (
+        db.query(Task)
+        .filter(Task.owner_id == user_id)
+        .order_by(Task.id.desc())
+        .all()
+    )
+
+    if not tasks:
+        return "No tasks found."
+
+    lines = []
+    for task in tasks:
+        status = "completed" if task.completed else "pending"
+        lines.append(
+            f"- {task.title} | {status}"
+            f" | category={task.category or 'none'}"
+            f" | deadline={task.deadline or 'none'}"
+        )
+    return "\n".join(lines)
 
 
 # ============================================================
@@ -779,12 +869,12 @@ def chat(
     db: Session = Depends(get_db)
 ):
     """
-    RAG chat endpoint.
+    Conversational Todo RAG endpoint.
 
-    1. Identify the logged-in user.
-    2. Semantically search that user's tasks in Qdrant.
-    3. Send the retrieved tasks to Mistral/Ollama.
-    4. Return the generated answer and sources.
+    - Loads recent chat history from SQLite.
+    - Retrieves relevant Todo records from Qdrant.
+    - Calls local Ollama/Mistral.
+    - Stores both user and assistant messages in SQLite.
     """
 
     user = get_current_user(request, db)
@@ -797,11 +887,28 @@ def chat(
 
     question = chat_request.message.strip()
 
+    logger.info(
+        "Chat request: user_id=%s question=%r",
+        user.id,
+        question
+    )
+
     if not question:
         raise HTTPException(
             status_code=400,
             detail="Message cannot be empty"
         )
+
+    # 1. Load recent conversation history.
+    history = get_chat_history(db, user.id, limit=10)
+    chat_context = build_chat_context(history) or "No previous conversation."
+
+    # 2. Retrieve relevant Todo context from Qdrant.
+    logger.info(
+        "Searching Qdrant: user_id=%s query=%r",
+        user.id,
+        question
+    )
 
     try:
         search_results = search_tasks(
@@ -812,22 +919,26 @@ def chat(
     except Exception as exc:
         raise HTTPException(
             status_code=503,
-            detail=f"Qdrant search failed: {str(exc)}"
+            detail=f"Qdrant search failed: {exc}"
         )
+
+    logger.info(
+        "Qdrant returned %d results for user_id=%s",
+        len(search_results),
+        user.id
+    )
 
     context_parts = []
     sources = []
 
     for result in search_results:
         payload = result.payload or {}
-
         text = payload.get("text")
 
         if not text:
             continue
 
         context_parts.append(text)
-
         sources.append({
             "task_id": payload.get("task_id"),
             "title": payload.get("title"),
@@ -835,33 +946,80 @@ def chat(
             "score": round(float(result.score), 4)
         })
 
-    if not context_parts:
-        return ChatResponse(
-            answer="I couldn't find any relevant tasks in your todo list.",
-            sources=[]
+    # Fall back to the user's complete Todo list if Qdrant has no matching
+    # records yet. This is useful before the first index rebuild.
+    if context_parts:
+        todo_context = "\n\n".join(context_parts)
+    else:
+        todo_context = get_todo_context(db, user.id)
+        sources = []
+
+    # 3. Build the LLM prompt.
+    prompt = f"""
+You are a helpful Todo Assistant.
+
+Use the user's Todo context and recent conversation to answer the question.
+Do not invent tasks, deadlines, categories, or statuses.
+If the information is not available, say so clearly.
+Keep the answer concise and useful.
+
+RECENT CHAT HISTORY:
+{chat_context}
+
+TODO CONTEXT:
+{todo_context}
+
+CURRENT USER QUESTION:
+{question}
+
+ANSWER:
+"""
+
+    # 4. Save the user's message before calling the LLM.
+    db.add(
+        ChatMessage(
+            user_id=user.id,
+            role="user",
+            content=question
         )
+    )
+    db.commit()
 
-    context = "\n\n".join(context_parts)
-
+    # 5. Call Ollama/Mistral.
     try:
-        answer = ask_llm(
-            question=question,
-            context=context
-        )
+        answer = call_llm(prompt)
     except requests.RequestException as exc:
+        db.rollback()
         raise HTTPException(
             status_code=503,
             detail=(
-                "Could not connect to Ollama. "
-                "Make sure Ollama is running and the Mistral model is installed. "
-                f"Details: {str(exc)}"
+                "Could not connect to Ollama. Start Ollama and make sure "
+                f"the '{OLLAMA_MODEL}' model is installed. Details: {exc}"
             )
         )
     except (KeyError, ValueError) as exc:
+        db.rollback()
         raise HTTPException(
             status_code=502,
-            detail=f"Unexpected Ollama response: {str(exc)}"
+            detail=f"Invalid Ollama response: {exc}"
         )
+
+    # 6. Store the assistant response.
+    db.add(
+        ChatMessage(
+            user_id=user.id,
+            role="assistant",
+            content=answer
+        )
+    )
+    db.commit()
+
+    # 7. Return answer and retrieved task sources.
+    logger.info(
+        "Chat response generated: user_id=%s sources=%d",
+        user.id,
+        len(sources)
+    )
 
     return ChatResponse(
         answer=answer,
@@ -1117,10 +1275,10 @@ async def webauthn_login_verify(
 
     db.commit()
 
-        # Remove used challenge
+    # Remove used challenge
     current_challenge.pop(
-    user.id,
-    None
+        user.id,
+        None
     )
 
     # Return JSON instead of redirecting

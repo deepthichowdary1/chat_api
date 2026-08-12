@@ -9,7 +9,8 @@ from sqlalchemy import (
 from sqlalchemy.orm import relationship
 
 from database import Base
-
+from sqlalchemy import DateTime
+from datetime import datetime
 
 class User(Base):
 
@@ -110,3 +111,30 @@ class Task(Base):
         "User",
         back_populates="tasks"
     )
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id"),
+        nullable=False
+    )
+
+    role = Column(
+        String,
+        nullable=False
+    )
+
+    content = Column(
+        String,
+        nullable=False
+    )
+
+    created_at = Column(
+        DateTime,
+        default=datetime.utcnow
+    )
+
+    user = relationship("User")
